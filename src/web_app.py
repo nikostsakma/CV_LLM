@@ -6,7 +6,7 @@ app = Flask(__name__)
 
 @app.route('/')
 def index():
-    return render_template('index.html')  # A simple HTML form to take user input
+    return render_template('index.html')
 
 
 @app.route('/ask', methods=['POST'])
