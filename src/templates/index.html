@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ask AI about me</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f2f2f2;
+            color: #333;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            text-align: center;
+        }
+        .image-container {
+            margin-right: 20px; /* Adds space between image and content */
+        }
+        .image-container img {
+            width: 200px; /* Adjust image size */
+            height: auto;
+            border-radius: 10px; /* Optional: adds rounded corners to image */
+        }
+        .content {
+            background-color: #fff;
+            padding: 40px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 600px;
+        }
+        h1 {
+            font-size: 2em;
+            color: #333;
+            margin-bottom: 20px;
+        }
+        form {
+            margin: 20px 0;
+        }
+        input[type="text"] {
+            padding: 10px;
+            width: 80%;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+            font-size: 1em;
+            margin-bottom: 20px;
+        }
+        button {
+            padding: 10px 20px;
+            border-radius: 5px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            font-size: 1em;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .response {
+            margin-top: 30px;
+            background-color: #f9f9f9;
+            padding: 20px;
+            border-radius: 5px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            white-space: pre-wrap; /* Allow text to wrap properly */
+            word-wrap: break-word; /* Break long words when necessary */
+            color: #333;
+            max-height: 400px; /* Limit the height of the box */
+            overflow-y: auto;  /* Enable vertical scrolling */
+            text-align: left;  /* Align text to the left */
+            font-size: 1em;  /* Adjust font size */
+            line-height: 1.5; /* Increase line height for readability */
+            word-break: break-word;  /* Ensure long words break to next line */
+            font-family: monospace, "Courier New", Courier, monospace; /* Use monospace font */
+        }
+
+        #response {
+            white-space: pre-wrap;  /* Ensure the content inside <pre> wraps */
+            word-wrap: break-word;  /* Break long words when necessary */
+            overflow-wrap: break-word;  /* Break long words onto the next line */
+        }
+        .loading {
+            color: #007bff;
+            font-weight: bold;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+
+
+    <!-- Content Container -->
+    <div class="content">
+        <h1>Ask AI about me</h1>
+        <form id="questionForm">
+            <input type="text" id="query" name="query" placeholder="Enter your question here" required>
+            <button type="submit">Submit</button>
+        </form>
+
+        <!-- Loading spinner when fetching the response -->
+        <div id="loadingMessage" class="loading" style="display: none;">
+            <p>Loading response...</p>
+        </div>
+
+        <!-- Answer container that shows after a response -->
+        <div id="responseContainer" class="response" style="display: none;">
+            <h2>Answer:</h2>
+            <pre id="response"></pre>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Handling form submission
+    document.getElementById('questionForm').addEventListener('submit', function(event) {
+        event.preventDefault();
+
+        const query = document.getElementById('query').value;
+
+        // Show the loading message
+        document.getElementById('loadingMessage').style.display = 'block';
+        document.getElementById('responseContainer').style.display = 'none';  // Hide previous answer
+
+        // Send the query to the server
+        fetch('/ask', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ query: query }),
+        })
+        .then(response => response.json())
+        .then(data => {
+            // Hide loading message and show response
+            document.getElementById('loadingMessage').style.display = 'none';
+            document.getElementById('responseContainer').style.display = 'block';
+
+            // Insert the response and preserve line breaks
+            document.getElementById('response').textContent = data.response;
+
+            // Reset the input field for the next question
+            document.getElementById('query').value = '';
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            document.getElementById('loadingMessage').style.display = 'none';
+            document.getElementById('responseContainer').style.display = 'block';
+            document.getElementById('response').textContent = "There was an error processing your request.";
+        });
+    });
+</script>
+
+</body>
+</html>
+

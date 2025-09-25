@@ -20,7 +20,7 @@ def ask():
 
         # Generate response from the live module
         response = live.retrieve_and_generate(query)
-
+        print("Response:", response)  # Log the response for debugging
         return jsonify({'response': response})
 
     except Exception as e:
@@ -29,4 +29,5 @@ def ask():
 
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(host='0.0.0.0', port=5000, debug=False)
+

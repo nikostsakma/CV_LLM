@@ -5,7 +5,7 @@ import pickle
 import numpy as np
 import warnings
 from transformers import AutoTokenizer, AutoModelForCausalLM, BertTokenizer, BertModel, BitsAndBytesConfig
-from data_list import data
+from read_files import prepare_pdf_for_faiss_titles
 
 # Suppress FutureWarnings
 warnings.simplefilter(action='ignore', category=FutureWarning)
@@ -26,14 +26,15 @@ def get_embeddings(texts, batch_size=2):
         with torch.no_grad():
             outputs = embed_model(**inputs)
             last_hidden_state = outputs.hidden_states[-1]
-            batch_embeddings = last_hidden_state.mean(dim=1).cpu().numpy()  # ✅ Convert to CPU before storing
+            batch_embeddings = last_hidden_state.mean(dim=1).cpu().numpy()  # Convert to CPU before storing
         embeddings.append(batch_embeddings)
     return np.concatenate(embeddings, axis=0)
 
 
-def load_or_create_faiss(rewrite=True):
+def load_or_create_faiss(data, rewrite=True):
     """
     Load or create FAISS index
+    :param data: list of text data
     :param rewrite: boolean to force rewrite
     :return: faiss index and stored data
     """
@@ -65,7 +66,7 @@ def save_faiss(index, stored_data):
     with open(faiss_index_path + ".pkl", "wb") as f:
         pickle.dump(stored_data, f)
 
-def retrieve_and_generate(query, top_k=5):
+def retrieve_and_generate(query, top_k=2):
     """
     Retrieve relevant documents and generate response using LLM
     :param query: user query
@@ -98,7 +99,7 @@ def retrieve_and_generate(query, top_k=5):
 
     # Tokenize input (on CPU)
     inputs = tokenizer(
-        input_text, return_tensors="pt", padding=True, truncation=True,max_length=1024).to(device)
+        input_text, return_tensors="pt", padding=True, truncation=True, max_length=1024).to(device)
 
     with torch.no_grad():
         output = model.generate(
@@ -116,44 +117,49 @@ def retrieve_and_generate(query, top_k=5):
 
     # Decode and return response
     response = tokenizer.decode(output[0], skip_special_tokens=True)
+    # Extract only the answer after the delimiter
+    answer = response.split("**Answer:**")[-1].strip()
     # Free memory immediately
     del inputs, output
     torch.cuda.empty_cache()
     torch.cuda.ipc_collect()
 
-    return response
+    return answer
 
-if __name__ == "__main__":
-    #  Path to FAISS index file
-    faiss_index_path = "resume_vector_db"
-    model_name = "mistralai/Mistral-7B-Instruct-v0.3"
-    embed_model_name = "sentence-transformers/all-MiniLM-L6-v2"
-    token = os.getenv('HUGGINGFACE_TOKEN')  # Replace with your Hugging Face token
 
-    tokenizer = AutoTokenizer.from_pretrained(model_name, use_auth_token=token)
-    # Set a padding token for Mistral models
-    if tokenizer.pad_token is None:
-        tokenizer.pad_token = tokenizer.eos_token  # Use EOS token as padding
-    eos_token_id = tokenizer.eos_token_id
-    pad_token_id = tokenizer.pad_token_id
+#  Path to FAISS index file
+faiss_index_path = "resume_vector_db"
+model_name = "mistralai/Mistral-7B-Instruct-v0.3"
+embed_model_name = "sentence-transformers/all-MiniLM-L6-v2"
+pdf_path = r"resume.pdf"  # Replace with your PDF path
+token = os.getenv('HUGGINGFACE_TOKEN')  # Replace with your Hugging Face token
 
-    # Quantization config for minimal VRAM usage
-    quantization_config = BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_compute_dtype=torch.float16,
-        bnb_4bit_use_double_quant=True
-    )
+tokenizer = AutoTokenizer.from_pretrained(model_name, use_auth_token=token)
+# Set a padding token for Mistral models
+if tokenizer.pad_token is None:
+    tokenizer.pad_token = tokenizer.eos_token  # Use EOS token as padding
+eos_token_id = tokenizer.eos_token_id
+pad_token_id = tokenizer.pad_token_id
 
-    # Load the model with memory-efficient mapping
-    model = AutoModelForCausalLM.from_pretrained(
-        model_name, use_auth_token=token, quantization_config=quantization_config, device_map="sequential").eval()
+# Quantization config for minimal VRAM usage
+quantization_config = BitsAndBytesConfig(
+    load_in_4bit=True,
+    bnb_4bit_quant_type="nf4",
+    bnb_4bit_compute_dtype=torch.float16,
+    bnb_4bit_use_double_quant=True
+)
 
-    # Load MiniLM for embeddings (on CPU for minimal GPU usage)
-    embed_tokenizer = BertTokenizer.from_pretrained(embed_model_name)
-    embed_model = BertModel.from_pretrained(embed_model_name, output_hidden_states=True).eval().to("cpu")
+# Load the model with memory-efficient mapping
+model = AutoModelForCausalLM.from_pretrained(
+    model_name, use_auth_token=token, quantization_config=quantization_config, device_map="sequential").eval()
 
-    index, stored_data = load_or_create_faiss(rewrite=False)
-    query = "What programming languages does Nikos know?"
-    response = retrieve_and_generate(query, top_k=5)
-    print("\nAnswer:\n", response)
+# Load MiniLM for embeddings (on CPU for minimal GPU usage)
+embed_tokenizer = BertTokenizer.from_pretrained(embed_model_name)
+embed_model = BertModel.from_pretrained(embed_model_name, output_hidden_states=True).eval().to("cpu")
+
+cleaned_chunks = prepare_pdf_for_faiss_titles(pdf_path=pdf_path, section_titles=None)
+index, stored_data = load_or_create_faiss(cleaned_chunks, rewrite=True)
+# query = "What programming languages does Nikos know?"
+# response = retrieve_and_generate(query, top_k=5)
+# print("\nAnswer:\n", response)
+
